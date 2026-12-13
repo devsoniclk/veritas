@@ -21,7 +21,10 @@ Commit-only is free and works today. TEE and ZK backends have the interface defi
 ## Usage
 
 ```bash
-cd veritas && pip install -e ".[dev]"
+pip install "git+https://github.com/devsoniclk/veritas.git"
+
+# for development, from a clone:
+# git clone https://github.com/devsoniclk/veritas.git && cd veritas && pip install -e ".[dev]"
 
 # record an inference
 veritas record --model gpt-4o --prompt "What is 2+2?" --output "4"
