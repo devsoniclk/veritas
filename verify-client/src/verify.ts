@@ -38,20 +38,25 @@ export function computeCommitment(
   prompt: string,
   output: string
 ): Buffer {
-  const canonical = JSON.stringify(
-    { model: modelId, params, prompt, output },
-    Object.keys({ model: modelId, params, prompt, output }).sort(),
-  );
-  // Note: Python uses sort_keys on nested dicts too, but JSON.stringify with
-  // replacer handles top-level. For full compatibility with nested params,
-  // we sort recursively.
+  // Python sorts keys at every level, so sort recursively.
   const sorted = sortedStringify({ model: modelId, params, prompt, output });
   return createHash("sha256").update(sorted).digest();
 }
 
+/**
+ * JSON.stringify, with every non-ASCII UTF-16 code unit written as \uXXXX,
+ * to match Python's json.dumps(..., ensure_ascii=True).
+ */
+function asciiStringify(value: unknown): string {
+  return String(JSON.stringify(value)).replace(
+    /[\u0080-\uffff]/g,
+    (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0")
+  );
+}
+
 function sortedStringify(obj: unknown): string {
   if (obj === null || typeof obj !== "object") {
-    return JSON.stringify(obj);
+    return asciiStringify(obj);
   }
   if (Array.isArray(obj)) {
     return `[${obj.map(sortedStringify).join(",")}]`;
@@ -60,7 +65,7 @@ function sortedStringify(obj: unknown): string {
     .sort()
     .map(
       (key) =>
-        `${JSON.stringify(key)}:${sortedStringify(
+        `${asciiStringify(key)}:${sortedStringify(
           (obj as Record<string, unknown>)[key]
         )}`
     );
@@ -81,7 +86,11 @@ export async function verify(input: VerifyInput): Promise<VerifyResult> {
   const commitmentBuf = Buffer.from(input.commitment, "hex");
 
   // Check 1: Commitment verification
-  if (input.modelId && input.params !== undefined && input.prompt) {
+  if (
+    input.modelId !== undefined &&
+    input.params !== undefined &&
+    input.prompt !== undefined
+  ) {
     const expected = computeCommitment(
       input.modelId,
       input.params,
@@ -101,7 +110,9 @@ export async function verify(input: VerifyInput): Promise<VerifyResult> {
     if (outputHash.equals(commitmentBuf)) {
       checksPassed.push("commitment:output_hash_matches");
     } else {
-      // Can't fully verify without context, but report
+      // A record commitment can't be checked without its full context,
+      // so the output is unverified, not valid.
+      checksFailed.push("commitment:not_verified");
       details.note = "Full verification requires modelId, params, and prompt";
       details.commitmentHex = input.commitment;
     }

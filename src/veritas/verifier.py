@@ -61,14 +61,20 @@ class Verifier:
             commitment_bytes = commitment
 
         # Check 1: Commitment verification
-        if model_id and params is not None and prompt:
+        if model_id is not None and params is not None and prompt is not None:
             expected = self._engine.compute(model_id, params, prompt, output)
             if expected == commitment_bytes:
                 passed.append("commitment:output_matches")
             else:
                 failed.append("commitment:output_mismatch")
+        elif self._engine.verify(output, commitment_bytes):
+            # Commitment over the output alone (the verify_quick convention)
+            passed.append("commitment:output_hash_matches")
         else:
-            # Without full context, we can only report the commitment hex
+            # A record commitment can't be checked without its full context,
+            # so the output is unverified, not valid.
+            failed.append("commitment:not_verified")
+            details["note"] = "Full verification needs model_id, params and prompt"
             details["commitment_hex"] = commitment_bytes.hex()
 
         # Check 2: Anchor verification

@@ -97,3 +97,51 @@ def test_verify_quick():
     verifier = Verifier()
     assert verifier.verify_quick(output, commitment)
     assert not verifier.verify_quick("wrong", commitment)
+
+
+def test_verify_without_context_does_not_pass_wrong_output():
+    """Missing model, params and prompt must not turn into a pass."""
+    engine = CommitmentEngine()
+    commitment = engine.compute("m", {}, "p", "o")
+    result = Verifier().verify(output="something else", commitment=commitment)
+    assert not result.valid
+    assert "commitment:not_verified" in result.checks_failed
+
+
+def test_verify_without_context_does_not_pass_right_output():
+    """Even the right output is unverified without the record's context."""
+    engine = CommitmentEngine()
+    commitment = engine.compute("m", {}, "p", "o")
+    result = Verifier().verify(output="o", commitment=commitment)
+    assert not result.valid
+
+
+def test_verify_output_hash_commitment_without_context():
+    import hashlib
+
+    commitment = hashlib.sha256(b"o").digest()
+    result = Verifier().verify(output="o", commitment=commitment)
+    assert result.valid
+    assert "commitment:output_hash_matches" in result.checks_passed
+
+
+def test_verify_empty_prompt_is_checked():
+    engine = CommitmentEngine()
+    commitment = engine.compute("m", {}, "", "o")
+    verifier = Verifier()
+    ok = verifier.verify(output="o", commitment=commitment, model_id="m", params={}, prompt="")
+    assert ok.valid
+    assert "commitment:output_matches" in ok.checks_passed
+    bad = verifier.verify(output="x", commitment=commitment, model_id="m", params={}, prompt="")
+    assert not bad.valid
+
+
+def test_anchor_alone_does_not_verify_output():
+    engine = CommitmentEngine()
+    commitment = engine.compute("m", {}, "p", "o")
+    anchor = BaseAnchor()
+    tx = anchor.anchor(commitment).tx_hash
+    result = Verifier().verify(
+        output="tampered", commitment=commitment, anchor_tx=tx, anchor_backend=anchor
+    )
+    assert not result.valid

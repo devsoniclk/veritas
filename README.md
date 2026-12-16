@@ -32,8 +32,8 @@ veritas record --model gpt-4o --prompt "What is 2+2?" --output "4"
 # anchor to chain
 veritas anchor --log ~/.veritas/log.jsonl --chain base
 
-# verify later
-veritas verify --output "4" --commitment <hex>
+# verify later (model, params and prompt are needed to recompute the commitment)
+veritas verify --output "4" --commitment <hex> --model gpt-4o --prompt "What is 2+2?"
 ```
 
 ## Python API
@@ -44,7 +44,9 @@ from veritas.backends.commit_only import CommitOnlyBackend
 
 engine = CommitmentEngine()
 commitment = engine.compute("gpt-4o", {"temperature": 0}, "What is 2+2?", "4")
-assert engine.verify("4", commitment)
+assert engine.verify(
+    "4", commitment, model_id="gpt-4o", params={"temperature": 0}, prompt="What is 2+2?"
+)
 
 backend = CommitOnlyBackend()
 attestation = backend.record("gpt-4o", {}, "What is 2+2?", "4")
@@ -61,9 +63,14 @@ import { verify } from "@veritas/verify-client";
 const valid = await verify({
   output: "4",
   commitment: "abcdef...",
+  modelId: "gpt-4o",
+  params: { temperature: 0 },
+  prompt: "What is 2+2?",
   anchorTx: "0x...",  // optional — checks on-chain anchor
 });
 ```
+
+Without `modelId`, `params` and `prompt`, a commitment can only be checked if it is a plain SHA-256 of the output. Otherwise the result is not valid and lists `commitment:not_verified`.
 
 ## Architecture
 
