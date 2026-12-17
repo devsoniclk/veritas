@@ -4,8 +4,18 @@ import hashlib
 from typing import Optional
 
 
+def _hash_pair(a: bytes, b: bytes) -> bytes:
+    """Hash two nodes in sorted order, so a proof needs no left/right flags."""
+    return hashlib.sha256(a + b if a <= b else b + a).digest()
+
+
 class MerkleTree:
-    """SHA-256 Merkle tree with power-of-2 padding (duplicate last leaf if odd)."""
+    """SHA-256 Merkle tree with sorted-pair hashing (duplicate last leaf if odd).
+
+    Each parent is SHA-256 of its two children in sorted byte order, so a proof
+    is a plain list of sibling hashes. Use PositionalMerkleTree for a tree whose
+    parents keep left/right order.
+    """
 
     def __init__(self, leaves: list[bytes]):
         if not leaves:
@@ -20,10 +30,7 @@ class MerkleTree:
         while len(level) > 1:
             if len(level) % 2 == 1:
                 level.append(level[-1])  # duplicate last
-            next_level = []
-            for i in range(0, len(level), 2):
-                combined = level[i] + level[i + 1]
-                next_level.append(hashlib.sha256(combined).digest())
+            next_level = [_hash_pair(level[i], level[i + 1]) for i in range(0, len(level), 2)]
             level = next_level
             self._layers.append(level)
 
@@ -59,25 +66,7 @@ class MerkleTree:
         """Verify a Merkle proof for a leaf against an expected root."""
         current = hashlib.sha256(leaf).digest()
         for sibling in proof:
-            # We need to determine ordering. Try both and track.
-            # Convention: if we're the left child, sibling is right, and vice versa.
-            # Since we don't know the position, we try the standard approach:
-            # the proof is ordered such that we always combine current + sibling
-            # or sibling + current. We need position info.
-            # Actually, let's use a convention: each proof element is (sibling, position)
-            # For simplicity, we'll just try both orderings and see which matches.
-            # But that's not deterministic. Let's use a simpler approach.
-            pass
-        # Re-implement with position-aware proof
-        current = hashlib.sha256(leaf).digest()
-        for sibling in proof:
-            # Proof elements are ordered: if our index is even, sibling is to the right,
-            # if odd, sibling is to the left. We store raw sibling hashes and use
-            # lexicographic ordering as a tiebreaker.
-            if current <= sibling:
-                current = hashlib.sha256(current + sibling).digest()
-            else:
-                current = hashlib.sha256(sibling + current).digest()
+            current = _hash_pair(current, sibling)
         return current == root
 
 

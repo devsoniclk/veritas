@@ -60,3 +60,28 @@ class TestPositionalMerkleTree:
     def test_root_hex(self):
         tree = PositionalMerkleTree([b"a"])
         assert len(tree.root_hex) == 64
+
+
+class TestMerkleTree:
+    @pytest.mark.parametrize("n", range(1, 10))
+    def test_every_proof_verifies(self, n):
+        leaves = [bytes([i]) * 3 for i in range(n)]
+        tree = MerkleTree(leaves)
+        for i, leaf in enumerate(leaves):
+            assert MerkleTree.verify_proof(leaf, tree.get_proof(i), tree.root)
+
+    def test_wrong_leaf_fails(self):
+        leaves = [b"a", b"b", b"c", b"d"]
+        tree = MerkleTree(leaves)
+        assert not MerkleTree.verify_proof(b"x", tree.get_proof(0), tree.root)
+
+    def test_wrong_root_fails(self):
+        tree = MerkleTree([b"a", b"b"])
+        assert not MerkleTree.verify_proof(b"a", tree.get_proof(0), b"\x00" * 32)
+
+    def test_two_leaves_root_is_sorted_pair(self):
+        ha = hashlib.sha256(b"a").digest()
+        hb = hashlib.sha256(b"b").digest()
+        lo, hi = sorted([ha, hb])
+        assert MerkleTree([b"a", b"b"]).root == hashlib.sha256(lo + hi).digest()
+        assert MerkleTree([b"b", b"a"]).root == MerkleTree([b"a", b"b"]).root
